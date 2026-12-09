@@ -1,0 +1,22 @@
+# Copy to .github/workflows/release.yml in a project and adjust `with:`.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    uses: AlexDeveloperUwU/alexdeveloperuwu/.github/workflows/release.yml@main
+    with:
+      language: dotnet            # dotnet | go | python | node | custom
+      # entrypoint: src/App/App.csproj
+      # name: penpane
+      # platforms: '["linux","windows"]'
