@@ -1,0 +1,63 @@
+# Node.js: single executable via bun, cross-compiled on one runner for Linux and Windows. Version read from package.json.
+# Copy to .github/workflows/release.yml in the project and adjust the build job.
+#
+# check   (shared)  -> version bumped? changelog notes
+# build   (yours)   -> must upload artifact(s) named "dist-*"
+# publish (shared)  -> tag + GitHub Release with the notes and every file from dist-*
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: AlexDeveloperUwU/alexdeveloperuwu/.github/workflows/release-check.yml@main
+    with:
+      language: node
+      # name: myapp               # defaults to the repo name
+      # version-file: path/to/file  # only if auto-detection doesn't find your version
+
+  build:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { target: bun-linux-x64,   id: linux,   ext: "",     arc: tar.gz }
+          - { target: bun-windows-x64, id: windows, ext: ".exe", arc: zip }
+    env:
+      ENTRY: src/index.js              # <- change
+      NAME: ${{ needs.check.outputs.name }}
+      BASE: ${{ needs.check.outputs.name }}-${{ needs.check.outputs.version }}-${{ matrix.id }}-x64
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+      - run: |
+          npm ci
+          # npm run build   # <- if your project needs a build step first
+          mkdir stage dist
+          bun build --compile --target=${{ matrix.target }} "$ENTRY" --outfile "stage/$NAME${{ matrix.ext }}"
+          if [ "${{ matrix.arc }}" = zip ]; then (cd stage && zip -q "$GITHUB_WORKSPACE/dist/$BASE.zip" *)
+          else tar -C stage -czf "dist/$BASE.tar.gz" .; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.id }}
+          path: dist/*
+
+  publish:
+    needs: [check, build]
+    permissions:
+      contents: write
+    uses: AlexDeveloperUwU/alexdeveloperuwu/.github/workflows/release-publish.yml@main
+    with:
+      tag: ${{ needs.check.outputs.tag }}
+      name: ${{ needs.check.outputs.name }}
