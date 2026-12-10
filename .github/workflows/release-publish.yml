@@ -1,0 +1,52 @@
+# Reusable: create the GitHub Release from files your own build produced.
+#
+# Your build job(s) must upload artifacts whose name starts with "dist-" (any number of them,
+# e.g. dist-linux, dist-windows); every file inside is attached to the release. The changelog
+# notes come from the "release-notes" artifact made by release-check.yml.
+name: Release publish (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+      name:
+        type: string
+        required: true
+      prerelease:
+        type: boolean
+        default: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Create release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+          NAME: ${{ inputs.name }}
+          PRERELEASE: ${{ inputs.prerelease }}
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          files=(artifacts/dist-*/*)
+          [ ${#files[@]} -gt 0 ] || { echo "::error::No files found. Upload build output as artifact(s) named dist-*"; exit 1; }
+          mkdir release
+          cp "${files[@]}" release/
+          (cd release && sha256sum * > SHA256SUMS.txt)
+          flags=()
+          [ "$PRERELEASE" = true ] && flags+=(--prerelease)
+          gh release create "$TAG" release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "$NAME $TAG" \
+            --notes-file artifacts/release-notes/release-notes.md \
+            "${flags[@]}"

@@ -1,0 +1,68 @@
+# Python: PyInstaller single executable, built natively on each OS. Version read from pyproject.toml.
+# Copy to .github/workflows/release.yml in the project and adjust the build job.
+#
+# check   (shared)  -> version bumped? changelog notes
+# build   (yours)   -> must upload artifact(s) named "dist-*"
+# publish (shared)  -> tag + GitHub Release with the notes and every file from dist-*
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: AlexDeveloperUwU/alexdeveloperuwu/.github/workflows/release-check.yml@main
+    with:
+      language: python
+      # name: myapp               # defaults to the repo name
+      # version-file: path/to/file  # only if auto-detection doesn't find your version
+
+  build:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest,  id: linux,   arc: tar.gz }
+          - { os: windows-latest, id: windows, arc: zip }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      ENTRY: main.py                   # <- change
+      NAME: ${{ needs.check.outputs.name }}
+      BASE: ${{ needs.check.outputs.name }}-${{ needs.check.outputs.version }}-${{ matrix.id }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: |
+          python -m pip install --upgrade pip pyinstaller
+          if [ -f requirements.txt ]; then pip install -r requirements.txt; else pip install .; fi
+          pyinstaller --onefile --name "$NAME" --distpath stage "$ENTRY"
+          mkdir dist
+          if [ "${{ matrix.arc }}" = zip ]; then (cd stage && 7z a -tzip "$GITHUB_WORKSPACE/dist/$BASE.zip" . >/dev/null)
+          else tar -C stage -czf "dist/$BASE.tar.gz" .; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.id }}
+          path: dist/*
+
+  publish:
+    needs: [check, build]
+    permissions:
+      contents: write
+    uses: AlexDeveloperUwU/alexdeveloperuwu/.github/workflows/release-publish.yml@main
+    with:
+      tag: ${{ needs.check.outputs.tag }}
+      name: ${{ needs.check.outputs.name }}

@@ -1,0 +1,67 @@
+# Go: cross-compiled on one runner for Linux and Windows. Version read from a VERSION file (or set version-file to a .go file with Version = "x.y.z").
+# Copy to .github/workflows/release.yml in the project and adjust the build job.
+#
+# check   (shared)  -> version bumped? changelog notes
+# build   (yours)   -> must upload artifact(s) named "dist-*"
+# publish (shared)  -> tag + GitHub Release with the notes and every file from dist-*
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: AlexDeveloperUwU/alexdeveloperuwu/.github/workflows/release-check.yml@main
+    with:
+      language: go
+      # name: myapp               # defaults to the repo name
+      # version-file: path/to/file  # only if auto-detection doesn't find your version
+
+  build:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          - { goos: linux,   goarch: amd64, ext: "",     arc: tar.gz }
+          - { goos: windows, goarch: amd64, ext: ".exe", arc: zip }
+    env:
+      NAME: ${{ needs.check.outputs.name }}
+      BASE: ${{ needs.check.outputs.name }}-${{ needs.check.outputs.version }}-${{ matrix.goos }}-${{ matrix.goarch }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+      - env:
+          GOOS: ${{ matrix.goos }}
+          GOARCH: ${{ matrix.goarch }}
+          CGO_ENABLED: "0"
+        run: |
+          mkdir stage dist
+          go build -trimpath -ldflags "-s -w -X main.version=${{ needs.check.outputs.version }}" \
+            -o "stage/$NAME${{ matrix.ext }}" .          # <- change "." to your main package
+          if [ "${{ matrix.arc }}" = zip ]; then (cd stage && zip -q "$GITHUB_WORKSPACE/dist/$BASE.zip" *)
+          else tar -C stage -czf "dist/$BASE.tar.gz" .; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.goos }}-${{ matrix.goarch }}
+          path: dist/*
+
+  publish:
+    needs: [check, build]
+    permissions:
+      contents: write
+    uses: AlexDeveloperUwU/alexdeveloperuwu/.github/workflows/release-publish.yml@main
+    with:
+      tag: ${{ needs.check.outputs.tag }}
+      name: ${{ needs.check.outputs.name }}

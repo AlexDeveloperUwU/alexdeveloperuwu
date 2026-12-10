@@ -1,0 +1,66 @@
+# .NET: self-contained single-file executable for Linux and Windows. Version read from <Version> in Directory.Build.props or a .csproj.
+# Copy to .github/workflows/release.yml in the project and adjust the build job.
+#
+# check   (shared)  -> version bumped? changelog notes
+# build   (yours)   -> must upload artifact(s) named "dist-*"
+# publish (shared)  -> tag + GitHub Release with the notes and every file from dist-*
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  check:
+    uses: AlexDeveloperUwU/alexdeveloperuwu/.github/workflows/release-check.yml@main
+    with:
+      language: dotnet
+      # name: myapp               # defaults to the repo name
+      # version-file: path/to/file  # only if auto-detection doesn't find your version
+
+  build:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    strategy:
+      matrix:
+        include:
+          - { os: ubuntu-latest,  rid: linux-x64, arc: tar.gz }
+          - { os: windows-latest, rid: win-x64,   arc: zip }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      PROJECT: src/App/App.csproj      # <- change
+      BASE: ${{ needs.check.outputs.name }}-${{ needs.check.outputs.version }}-${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 8.0.x
+      - run: |
+          dotnet publish "$PROJECT" -c Release -r ${{ matrix.rid }} --self-contained true \
+            -p:PublishSingleFile=true -p:Version=${{ needs.check.outputs.version }} -o publish
+          mkdir dist
+          if [ "${{ matrix.arc }}" = zip ]; then (cd publish && 7z a -tzip "$GITHUB_WORKSPACE/dist/$BASE.zip" . >/dev/null)
+          else tar -C publish -czf "dist/$BASE.tar.gz" .; fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.rid }}
+          path: dist/*
+
+  publish:
+    needs: [check, build]
+    permissions:
+      contents: write
+    uses: AlexDeveloperUwU/alexdeveloperuwu/.github/workflows/release-publish.yml@main
+    with:
+      tag: ${{ needs.check.outputs.tag }}
+      name: ${{ needs.check.outputs.name }}
