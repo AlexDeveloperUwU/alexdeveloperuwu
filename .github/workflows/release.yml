@@ -33,7 +33,7 @@ on:
       platforms:
         description: Comma separated list of targets - linux, windows, macos. Use a single one if you only ship one OS.
         type: string
-        default: "linux,windows,macos"
+        default: "linux,windows"
       entrypoint:
         description: "dotnet - .csproj to publish; python - main script; node - main script (compiled with bun); go - package to build (default .)."
         type: string
