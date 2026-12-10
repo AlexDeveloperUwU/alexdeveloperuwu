@@ -24,6 +24,8 @@ Your flow stays: bump the version + add the changelog entry in the same commit/P
 | `node` | `package.json` | `bun build --compile` | **required**, main script |
 | `custom` | `VERSION` file | your `build-command` | - |
 
+Pick OSes with `platforms: windows` or `platforms: linux,windows` (default: all three).
+
 Anything that doesn't fit (Electron, Tauri, installers...) : use `build-command` + `artifact-glob` on any language.
 `version-file` overrides detection (.csproj/.props, package.json, pyproject.toml, .go, or a plain file).
 

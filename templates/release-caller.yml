@@ -19,4 +19,4 @@ jobs:
       language: dotnet            # dotnet | go | python | node | custom
       # entrypoint: src/App/App.csproj
       # name: penpane
-      # platforms: '["linux","windows"]'
+      # platforms: windows          # default: linux,windows,macos. Comma separated, one or several
