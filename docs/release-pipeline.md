@@ -14,7 +14,19 @@ On every push to `main`:
 
 Your flow stays: bump the version + add the changelog entry in the same commit/PR, merge to `main`, done.
 
-## Per language
+## Three pieces
+
+| Workflow | Does | Use it when |
+|---|---|---|
+| `release-check.yml` | version, "is it new?", changelog notes | always (all-in-one uses it) |
+| `release-publish.yml` | tag + GitHub Release from your `dist-*` artifacts | always |
+| `release.yml` | check + built-in build + publish | simple projects: one small caller |
+
+Complicated build? Skip `release.yml` and chain check -> your own build job -> publish.
+See `templates/release-caller-custom-build.yml`. The only contract: your build uploads
+artifact(s) named `dist-*`, and the files inside get attached to the release.
+
+## Per language (all-in-one `release.yml`)
 
 | `language` | Version read from | Build | `entrypoint` |
 |---|---|---|---|

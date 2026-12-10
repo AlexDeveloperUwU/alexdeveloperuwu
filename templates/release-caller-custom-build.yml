@@ -1,0 +1,46 @@
+# For projects with a complicated build: you write the build, the shared pipeline does the rest.
+# Copy to .github/workflows/release.yml.
+name: Release
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  # 1. Reads the version, skips if tag already exists, extracts the changelog notes.
+  check:
+    uses: AlexDeveloperUwU/alexdeveloperuwu/.github/workflows/release-check.yml@main
+    with:
+      language: node   # only used to find the version file (or set version-file:)
+
+  # 2. Your own build: any steps, any runners. Only runs on a new version.
+  build:
+    needs: check
+    if: needs.check.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # ... your difficult build steps here ...
+      - run: ./build.sh
+      # Upload what people should download. Artifact name MUST start with "dist-".
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-linux
+          path: out/*
+
+  # 3. Creates the tag + release with the changelog notes and every file from dist-* artifacts.
+  publish:
+    needs: [check, build]
+    permissions:
+      contents: write
+    uses: AlexDeveloperUwU/alexdeveloperuwu/.github/workflows/release-publish.yml@main
+    with:
+      tag: ${{ needs.check.outputs.tag }}
+      name: ${{ needs.check.outputs.name }}

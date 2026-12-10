@@ -1,0 +1,138 @@
+# Reusable: decide whether this push is a release, and prepare the changelog notes.
+#
+# Reads the version from the project, stops (release=false) if tag v<version> already exists,
+# otherwise extracts the CHANGELOG section for that version and stores it as the
+# "release-notes" artifact for release-publish.yml.
+name: Release check (reusable)
+
+on:
+  workflow_call:
+    inputs:
+      language:
+        description: Only used to find the version file (dotnet | node | python | go | custom).
+        type: string
+        default: custom
+      name:
+        description: App name. Defaults to the repository name.
+        type: string
+        default: ""
+      project-path:
+        type: string
+        default: "."
+      version-file:
+        description: File holding the version. Auto-detected per language when empty.
+        type: string
+        default: ""
+      changelog-file:
+        type: string
+        default: CHANGELOG.md
+    outputs:
+      release:
+        description: "'true' when a new version should be released"
+        value: ${{ jobs.check.outputs.release }}
+      version:
+        value: ${{ jobs.check.outputs.version }}
+      tag:
+        value: ${{ jobs.check.outputs.tag }}
+      name:
+        value: ${{ jobs.check.outputs.name }}
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    outputs:
+      release: ${{ steps.v.outputs.release }}
+      version: ${{ steps.v.outputs.version }}
+      tag: ${{ steps.v.outputs.tag }}
+      name: ${{ steps.v.outputs.name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Detect version and decide whether to release
+        id: v
+        env:
+          LANGUAGE: ${{ inputs.language }}
+          PROJECT_PATH: ${{ inputs.project-path }}
+          VERSION_FILE: ${{ inputs.version-file }}
+          APP_NAME: ${{ inputs.name }}
+        run: |
+          set -euo pipefail
+
+          read_version() {
+            local f="$1"
+            [ -f "$f" ] || return 0
+            case "$f" in
+              *package.json)   jq -r '.version // empty' "$f" ;;
+              *.csproj|*.props) grep -m1 -oP '<Version(Prefix)?>\K[^<]+' "$f" || true ;;
+              *pyproject.toml) sed -nE "s/^version[[:space:]]*=[[:space:]]*[\"']([^\"']+)[\"'].*/\1/p" "$f" | head -1 ;;
+              *.go)            grep -m1 -oP '(?i)version\s*=\s*"\K[^"]+' "$f" || true ;;
+              *)               head -1 "$f" | tr -d '[:space:]' | sed -E 's/^v//' ;;
+            esac
+          }
+
+          if [ -n "$VERSION_FILE" ]; then
+            candidates=("$VERSION_FILE")
+          else
+            case "$LANGUAGE" in
+              dotnet) candidates=("$PROJECT_PATH/Directory.Build.props" "Directory.Build.props" $(find "$PROJECT_PATH" -maxdepth 3 -name '*.csproj' | sort)) ;;
+              node)   candidates=("$PROJECT_PATH/package.json") ;;
+              python) candidates=("$PROJECT_PATH/pyproject.toml") ;;
+              *)      candidates=("$PROJECT_PATH/VERSION" "VERSION") ;;
+            esac
+          fi
+
+          version=""
+          for f in "${candidates[@]}"; do
+            version="$(read_version "$f")"
+            if [ -n "$version" ]; then echo "Version $version read from $f"; break; fi
+          done
+          [ -n "$version" ] || { echo "::error::Could not detect a version. Set the 'version-file' input."; exit 1; }
+          version="${version#v}"
+          tag="v$version"
+
+          name="${APP_NAME:-${GITHUB_REPOSITORY#*/}}"
+
+          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Tag $tag already exists - version not bumped, nothing to release."
+            release=false
+          else
+            echo "Tag $tag is new - releasing."
+            release=true
+          fi
+
+          {
+            echo "release=$release"
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "name=$name"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Extract changelog section
+        if: steps.v.outputs.release == 'true'
+        env:
+          VERSION: ${{ steps.v.outputs.version }}
+          CHANGELOG: ${{ inputs.changelog-file }}
+        run: |
+          set -euo pipefail
+          [ -f "$CHANGELOG" ] || { echo "::error::$CHANGELOG not found"; exit 1; }
+          # Matches "## 1.2.3", "## v1.2.3", "## [1.2.3] - date" ... up to the next "## " heading.
+          awk -v v="$VERSION" '
+            /^##[ \t]+/ {
+              if (f) exit
+              s = $0; sub(/^##[ \t]+\[?v?/, "", s)
+              if (substr(s, 1, length(v)) == v && substr(s, length(v) + 1, 1) !~ /[0-9.]/) { f = 1; next }
+            }
+            f { print }
+          ' "$CHANGELOG" | sed -e :a -e '/^\n*$/{$d;N;ba' -e '}' > release-notes.md
+          if ! grep -q '[^[:space:]]' release-notes.md; then
+            echo "::error::No entry for version $VERSION in $CHANGELOG. Add a '## [$VERSION]' section."
+            exit 1
+          fi
+          cat release-notes.md
+
+      - uses: actions/upload-artifact@v4
+        if: steps.v.outputs.release == 'true'
+        with:
+          name: release-notes
+          path: release-notes.md
+
