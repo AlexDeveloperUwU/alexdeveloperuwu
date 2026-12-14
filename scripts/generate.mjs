@@ -209,15 +209,17 @@ const meter = (x, y, level, color) =>
 
 /** One standalone chip per level, referenced by other repos' READMEs via the raw URL so the wording lives in `data/ai.json` only. */
 mkdirSync(path.join(ASSETS, 'ai'), { recursive: true })
+const chipW = Math.ceil(32 + Math.max(...ai.levels.map((l) => l.description.length)) * 5.9)
 for (const [i, l] of ai.levels.entries()) {
   const pillW = l.label.length * 8 + 22
-  const lines = wrap(l.description, 46)
+  const lines = [l.description]
   const h = 56 + lines.length * 18
+  const w = chipW
   write(
     `ai/${l.id}.svg`,
-    `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="${h}" viewBox="0 0 400 ${h}" fill="none" role="img" aria-label="AI usage: ${esc(l.label)}. ${esc(l.description)}">
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" fill="none" role="img" aria-label="AI usage: ${esc(l.label)}. ${esc(l.description)}">
 <defs><style>${css}</style></defs>
-<rect x=".5" y=".5" width="399" height="${h - 1}" rx="10" fill="url(#card)" stroke="#2d3a54"/>
+<rect x=".5" y=".5" width="${w - 1}" height="${h - 1}" rx="10" fill="url(#card)" stroke="#2d3a54"/>
 <linearGradient id="card" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#151e2c"/><stop offset="1" stop-color="#111827"/></linearGradient>
 <text x="16" y="29" font-size="12" fill="${C.comment}">AI usage</text>
 <rect x="88" y="12" width="${pillW}" height="24" rx="6" stroke="${l.color}"/>
