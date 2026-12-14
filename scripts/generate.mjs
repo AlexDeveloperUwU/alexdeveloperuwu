@@ -231,25 +231,32 @@ ${lines.map((t, n) => `<text class="sans" x="16" y="${62 + n * 18}" font-size="1
 
 const aiParts = []
 let aiY = 74
-for (const line of wrap(ai.statement, 112)) {
-  aiParts.push(`<text class="sans" x="40" y="${aiY}" font-size="14" fill="${C.text}">${esc(line)}</text>`)
-  aiY += 24
+/** Narrow canvas (shown at `width="560"`, shrinks via max-width on phones) so text stays readable; each level stacks pill + meter over a wrapped description. */
+const AI_W = 560
+for (const line of wrap(ai.statement, 64)) {
+  aiParts.push(`<text class="sans" x="32" y="${aiY}" font-size="14" fill="${C.text}">${esc(line)}</text>`)
+  aiY += 22
 }
 
-aiY += 18
-aiParts.push(`<text x="40" y="${aiY}" font-size="13"><tspan fill="${C.comment}">// </tspan><tspan fill="${C.keyword}">Levels</tspan></text>`)
+aiY += 16
+aiParts.push(`<text x="32" y="${aiY}" font-size="13"><tspan fill="${C.comment}">// </tspan><tspan fill="${C.keyword}">Levels</tspan></text>`)
 aiY += 16
 for (const [i, l] of ai.levels.entries()) {
+  const pillW = l.label.length * 8 + 22
   aiParts.push(`
-<rect x="40" y="${aiY}" width="${l.label.length * 8 + 22}" height="24" rx="6" stroke="${l.color}"/>
-<text x="${40 + (l.label.length * 8 + 22) / 2}" y="${aiY + 16}" font-size="12" text-anchor="middle" fill="${l.color}">${esc(l.label)}</text>
-${meter(170, aiY + 7, i, l.color)}
-<text class="sans" x="244" y="${aiY + 16}" font-size="13" fill="${C.comment}">${esc(l.description)}</text>`)
-  aiY += 34
+<rect x="32" y="${aiY}" width="${pillW}" height="24" rx="6" stroke="${l.color}"/>
+<text x="${32 + pillW / 2}" y="${aiY + 16}" font-size="12" text-anchor="middle" fill="${l.color}">${esc(l.label)}</text>
+${meter(32 + pillW + 16, aiY + 7, i, l.color)}`)
+  aiY += 42
+  for (const line of wrap(l.description, 66)) {
+    aiParts.push(`<text class="sans" x="32" y="${aiY}" font-size="13" fill="${C.comment}">${esc(line)}</text>`)
+    aiY += 18
+  }
+  aiY += 14
 }
 
-const aiH = aiY + 6
-write('ai.svg', svg(880, aiH + 12, `${win(10, 6, 860, aiH, '~/about/ai-usage.md')}\n${aiParts.join('\n')}`))
+const aiH = aiY - 4
+write('ai.svg', svg(AI_W, aiH + 12, `${win(10, 6, AI_W - 20, aiH, '~/about/ai-usage.md')}\n${aiParts.join('\n')}`))
 
 const wrapAt = 44
 const maxLines = Math.max(...projects.map((p) => wrap(p.description, wrapAt).length))
